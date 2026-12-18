@@ -1,10 +1,10 @@
 name: Build Aryana Market APK
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Download project
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -23,35 +23,43 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Android Project
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Find Android project
         run: |
-          SETTINGS=$(find . -type f \( \
-            -name settings.gradle \
-            -o -name settings.gradle.kts \
-            \) -not -path '*/.gradle/*' | head -n 1)
+          SETTINGS=$(find . -type f -name settings.gradle \
+            -not -path '*/.gradle/*' | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
             echo "Android project not found"
             exit 1
           fi
 
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Android project found: $PROJECT_DIR"
+
+      - name: Install Android packages
+        run: |
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-
-          if [ ! -f gradlew ]; then
-            echo "Gradle wrapper missing"
-            exit 1
-          fi
-
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AryanaMarket-APK
-          path: "**/build/outputs/apk/debug/*.apk"
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
