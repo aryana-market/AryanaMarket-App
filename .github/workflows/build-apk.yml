@@ -23,21 +23,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-35"
+          sdkmanager "platforms;android-36"
+          sdkmanager "build-tools;35.0.0"
+          sdkmanager "build-tools;36.0.0"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Find Android project
+      - name: Find Android Project
         run: |
-          PROJECT=$(find . -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          SETTINGS=$(find . -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+            \) -not -path '*/.gradle/*' | head -n 1)
 
-          if [ -z "$PROJECT" ]; then
-            echo "Android project not found"
-            exit 1
+          if [ -n "$SETTINGS" ]; then
+            PROJECT_DIR=$(dirname "$SETTINGS")
+          else
+            APP_BUILD=$(find . -type f \( \
+              -path '*/app/build.gradle' -o \
+              -path '*/app/build.gradle.kts' \
+              \) -not -path '*/.gradle/*' | head -n 1)
+
+            if [ -z "$APP_BUILD" ]; then
+              echo "Android project files not found"
+              find . -maxdepth 4 -type f | head -n 150
+              exit 1
+            fi
+
+            PROJECT_DIR=$(dirname "$(dirname "$APP_BUILD")")
           fi
 
-          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> $GITHUB_ENV
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Android project: $PROJECT_DIR"
 
       - name: Build APK
         run: |
@@ -55,3 +82,4 @@ jobs:
         with:
           name: AryanaMarket-APK
           path: "**/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
