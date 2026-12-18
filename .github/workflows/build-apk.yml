@@ -26,18 +26,12 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK
+      - name: Install Android Packages
         run: |
+          yes | sdkmanager --licenses
           sdkmanager "platform-tools"
           sdkmanager "platforms;android-35"
-          sdkmanager "platforms;android-36"
           sdkmanager "build-tools;35.0.0"
-          sdkmanager "build-tools;36.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       - name: Find Android Project
         run: |
@@ -46,36 +40,27 @@ jobs:
             -name settings.gradle.kts \
             \) -not -path '*/.gradle/*' | head -n 1)
 
-          if [ -n "$SETTINGS" ]; then
-            PROJECT_DIR=$(dirname "$SETTINGS")
-          else
-            APP_BUILD=$(find . -type f \( \
-              -path '*/app/build.gradle' -o \
-              -path '*/app/build.gradle.kts' \
-              \) -not -path '*/.gradle/*' | head -n 1)
-
-            if [ -z "$APP_BUILD" ]; then
-              echo "Android project files not found"
-              find . -maxdepth 4 -type f | head -n 150
-              exit 1
-            fi
-
-            PROJECT_DIR=$(dirname "$(dirname "$APP_BUILD")")
+          if [ -z "$SETTINGS" ]; then
+            echo "Android project not found"
+            exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          echo "Android project: $PROJECT_DIR"
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
 
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
+          if [ ! -f gradlew ]; then
+            echo "Gradle wrapper missing"
+            exit 1
           fi
+
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
